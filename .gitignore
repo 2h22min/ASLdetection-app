@@ -1,0 +1,9 @@
+.venv
+**.pyc
+
+# Dataset
+SignAlphaSet/**
+
+# Provided helper files
+models/hand_landmarker.task
+test_camera.py
