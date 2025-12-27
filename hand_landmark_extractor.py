@@ -257,7 +257,7 @@ class HandLandmarkExtractor:
         """
         height, width = image_shape[:2]
         landmarks = []
-        for landmark in hand_landmarks.landmark:
+        for landmark in hand_landmarks:
             x = int(landmark.x * width)
             y = int(landmark.y * height)
             landmarks.append([x, y])
