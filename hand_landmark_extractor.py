@@ -99,7 +99,9 @@ class HandLandmarkExtractor:
     def result_callback(self, result: HandLandmarkerResult, output_image: mp.Image, timestamp_ms: int): # type: ignore
         self.process_result = result
 
-    def process_image_landmarks(self, image: np.ndarray, frame_timestamp_ms: int = None) -> List[HandData]:
+    def process_image_landmarks(self, image: np.ndarray,
+            frame_timestamp_ms: int = None,
+            JSON_serializable: bool = False) -> List[HandData]:
         """
         Processa uma imagem e retorna APENAS landmarks normalizados por mão detectada.
         Cada dicionário contém: 'handedness', 'landmarks', 'landmarks_normalized'.
@@ -120,11 +122,13 @@ class HandLandmarkExtractor:
                 output.append({
                     'handedness': self._get_handedness(results.handedness, idx),
                     'landmarks': self._extract_landmarks(hand_landmarks),
-                    'landmarks_normalized': self._extract_landmarks_normalized(hand_landmarks)
+                    'landmarks_normalized': self._extract_landmarks_normalized(hand_landmarks, JSON_serializable)
                 })
         return output
 
-    def process_image_landmarks_pixel(self, image: np.ndarray, frame_timestamp_ms: int = None) -> List[HandData]:
+    def process_image_landmarks_pixel(self, image: np.ndarray,
+            frame_timestamp_ms: int = None,
+            JSON_serializable: bool = False) -> List[HandData]:
         """
         Processa uma imagem e retorna APENAS landmarks em pixels por mão detectada.
         Cada dicionário contém: 'handedness', 'landmarks_pixel'.
@@ -144,8 +148,51 @@ class HandLandmarkExtractor:
             for idx, hand_landmarks in enumerate(results.hand_landmarks):
                 output.append({
                     'handedness': self._get_handedness(results.handedness, idx),
-                    'landmarks_pixel': self._extract_landmarks_pixel(hand_landmarks, image.shape)
+                    'landmarks_pixel': self._extract_landmarks_pixel(hand_landmarks, image.shape, JSON_serializable)
                 })
+        return output
+
+    def process_image_landmarks_bounded(self, image: np.ndarray,
+            frame_timestamp_ms: int = None,
+            JSON_serializable: bool = False) -> List[HandData]:
+        """
+        Processa uma imagem e retorna landmarks normalizados geometricamente
+        por mão detectada. Cada dicionário contém: 'handedness', 'landmarks_normalized'.
+
+        A diferença com os landmarks normalizados por MediaPipe é que
+        em vez de corresponder às coordenadas na imagem, estes correspondem às
+        coordenadas no menor quadrado possível que as contém, ignorando posição
+        e tamanho das mãos nas imagens. 
+        """
+        hands_data = self.process_image_landmarks(image, frame_timestamp_ms)
+        output: List[Dict[str, Any]] = []
+        
+        for hand in hands_data:
+            landmarks = hand.get('landmarks_normalized', [])
+            if not landmarks.any():
+                continue
+
+            # landmarks shape: (21, 3)
+            xy = landmarks[:, :2]
+            z = landmarks[:, 2]
+
+            min_xy = xy.min(axis=0)
+            max_xy = xy.max(axis=0)
+            center = (min_xy + max_xy) / 2
+
+            side = max(max_xy - min_xy) # longest side of bounding rectangle
+            half = side / 2
+
+            # normalize coords and center within square of longest side
+            xy_norm = (xy - (center - half)) / side
+            z_norm = z / side
+
+            hand['landmarks_normalized'] = np.column_stack([xy_norm, z_norm])
+            if JSON_serializable:
+                hand['landmarks_normalized'] = hand['landmarks_normalized'
+                                                    ].tolist()
+
+            output.append(hand)
         return output
 
     def process(self, mp_image, frame_timestamp_ms = None):
@@ -229,7 +276,8 @@ class HandLandmarkExtractor:
             landmarks.append(landmark_data)
         return landmarks
     
-    def _extract_landmarks_normalized(self, hand_landmarks) -> LandmarksArray:
+    def _extract_landmarks_normalized(self, hand_landmarks,
+            JSON_serializable: bool = False) -> LandmarksArray | list:
         """
         Extrai landmarks como coordenadas normalizadas (faixa 0-1).
 
@@ -242,9 +290,11 @@ class HandLandmarkExtractor:
         landmarks = []
         for landmark in hand_landmarks:
             landmarks.append([landmark.x, landmark.y, landmark.z])
-        return np.array(landmarks)
+        return landmarks if JSON_serializable else np.array(landmarks)
     
-    def _extract_landmarks_pixel(self, hand_landmarks, image_shape: Tuple[int, int, int]) -> LandmarksArray:
+    def _extract_landmarks_pixel(self, hand_landmarks,
+            image_shape: Tuple[int, int, int],
+            JSON_serializable: bool = False) -> LandmarksArray | list:
         """
         Extrai landmarks em coordenadas de pixels.
 
@@ -261,7 +311,7 @@ class HandLandmarkExtractor:
             x = int(landmark.x * width)
             y = int(landmark.y * height)
             landmarks.append([x, y])
-        return np.array(landmarks)
+        return landmarks if JSON_serializable else np.array(landmarks)
     
     def _get_handedness(self, multi_handedness, hand_idx: int) -> str:
         """

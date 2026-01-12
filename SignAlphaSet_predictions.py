@@ -17,7 +17,7 @@ def preproc_data(data):
     Replace 'hand' categorical column with 'hand_Right' binary column.
     And drop label if present."""
     data.insert(len(data.columns), "hand_Right", data['hand'] == 'Right')
-    return data.drop(columns=["hand", "label"])
+    return data.drop(columns=["hand"])
 
 
 with open(SAVED_MODEL, 'rb') as f:

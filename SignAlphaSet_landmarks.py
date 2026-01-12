@@ -9,7 +9,7 @@ from hand_landmark_extractor import HandLandmarkExtractor, pd
 
 
 DS_ROOTDIR = './SignAlphaSet' # path of root dir of the dataset
-CSV_OUTPUT_PATH = "compactASL.csv"
+CSV_OUTPUT_PATH = "./compactASL.csv"
 
 def extract_img_landmarks(path, append_csv_path = None):
     extractor = HandLandmarkExtractor(min_detection_confidence=0.7,
@@ -26,7 +26,7 @@ def extract_img_landmarks(path, append_csv_path = None):
                 # extract hand landmarks from each image
                     print("\rExtracting data from image:", image_fname, end="")
                     image = cv2.imread(os.path.join(dirpath, image_fname))
-                    hands_data.extend(extractor.process_image_landmarks(image))
+                    hands_data.extend(extractor.process_image_landmarks_bounded(image))
 
                 df = extractor.hands_data_to_dataframe(hands_data)
                 df.insert(0, "label", label) # add label (corresponding letter) column
