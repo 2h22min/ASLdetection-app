@@ -8,17 +8,22 @@ from SignAlphaSet_landmarks import *
 
 
 IMAGES_PATH = './asl-alphabet-test'
+PIPELINE_PATH = 'models/preproc_pipe.pkl'
 SAVED_MODEL = 'models/signalpha.pkl'
 
 def preproc_data(data):
     """Return data with the same preprocessing applied to training data.
 
     Replace 'hand' categorical column with 'hand_Right' binary column.
+    Apply standard scaling and PCA.
     """
     data.insert(len(data.columns), "hand_Right", data['hand'] == 'Right')
-    return data.drop(columns=["hand"])
+    data = data.drop(columns=["hand"])
+    return pipe.transform(data)
 
 
+with open(PIPELINE_PATH, 'rb') as f:
+    pipe = pickle.load(f)
 with open(SAVED_MODEL, 'rb') as f:
     clf = pickle.load(f)
 
