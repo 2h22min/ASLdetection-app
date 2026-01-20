@@ -3,9 +3,9 @@ Esta aplicação web disponibiliza o modelo de classificação de gestos do
 alfabeto em ASL através de uma API REST por HTTP.
 Baseada no exemplo da week.12/iris_API.py visto nas aulas.
 """
-# TODO: Tratamento de Erros: Implementar validação de dados e tratamento de exceções
 import logging
 from flask import Flask, request, jsonify
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 from SignAlphaSet_predictions import clf, preproc_data  # load classifier
 from hand_landmark_extractor import HandLandmarkExtractor
 
@@ -24,6 +24,9 @@ app = Flask(__name__)
 extractor = HandLandmarkExtractor()
 extractor.close()   # free unused resources (MediaPipe HandLandmarker task)
 
+invalid_json_msg = "Expected list/array with dictionary/object inside " \
+"containing data, but got {}. See /usage for full input structure description."
+
 @app.route("/usage")
 @app.route("/")
 def usage():
@@ -34,13 +37,13 @@ def usage():
                 "by HandLandmarkExtractor.process_image_landmarks_bounded(...,"
                     " JSON_serializable=True) method.",
             "endpoint_url": "http://localhost:5002/predict",
-            "JSON_structure": """\
+            "JSON_structure": '''\
 [{\
-    'handedness': str, \
-    'landmarks': [{'name': str, 'x': float, 'y': float, 'z': float}, ...], \
-    'landmarks_normalized': [[float, float, float], ...]\
+    "handedness": str, \
+    "landmarks": [{"name": str, "x": float, "y": float, "z": float}, ...], \
+    "landmarks_normalized": [[float, float, float], ...]\
 }]\
-""",
+''',
         }
     )
 
@@ -51,10 +54,33 @@ def predict():
     This endpoint takes landmarks coordinates from hands and classifies the
     ASL gesture with a SVC model.
     """
-    hands_data = request.json
+    invalid_msg = False
+    try:
+        hands_data = request.json
+        assert isinstance(hands_data, list), (
+            invalid_json_msg.format(type(hands_data).__name__))
+        assert isinstance(hands_data[0], dict), (
+            invalid_json_msg.format(f"list with {type(hands_data[0]).__name__}"))
+    except UnsupportedMediaType as e:
+        return jsonify({"msg": e.description, "code": 415}), 415
+    except BadRequest as e:
+        invalid_msg = e.description
+    except AssertionError as e:
+        invalid_msg = e.args[0]
+    except IndexError:
+        invalid_msg = invalid_json_msg.format("empty list")
+    finally:
+        if invalid_msg:
+            return jsonify({"msg": invalid_msg, "code": 400}), 400
+
     logging.info(f"Hands data received. Preprocessing")
     instance = preproc_data(extractor.hands_data_to_dataframe(hands_data))
-    logging.info(f"Data preprocessed")
+    try:
+        assert instance.shape[1] == 64
+    except AssertionError:
+        return usage(), 400
+    else:
+        logging.info(f"Data preprocessed")
     
     # use trained model to predict the class for the given instance
     probs = clf.predict_proba(instance)
