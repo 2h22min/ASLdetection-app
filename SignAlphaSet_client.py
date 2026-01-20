@@ -3,6 +3,7 @@ Esta aplicação permite interagir com o sistema de classificação de língua
 gestual através da câmara do computador.
 Teclas:
 - 'q': sair
+Baseada no test_camera.py: exemplo de processamento em tempo real via câmara.
 """
 import asyncio
 import aiohttp
@@ -83,7 +84,7 @@ async def cam_detector(queue):
             
             frame = cv2.flip(frame, 1)  # Espelhar para experiência mais natural
 
-            # Processar e desenhar landmarks
+            # Processar landmarks
             hands_data = extractor.process_image_landmarks_bounded(
                 frame, int(curr_time*1000), JSON_serializable=True)
             await put_or_replace(queue['landmarks'], hands_data)
@@ -95,8 +96,6 @@ async def cam_detector(queue):
                     'time': curr_time,
                     'gesture': gesture_prediction,
                 }
-                # cv2.putText(frame, f"Hands: {len(hands_data)}", (10, 30),
-                #             cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
             except asyncio.QueueEmpty:
                 await asyncio.sleep(0)  # let other coroutines run anyway
             finally:
@@ -115,15 +114,6 @@ async def cam_detector(queue):
             key = cv2.waitKey(1) & 0xFF
             if key == ord('q'):
                 break
-            # elif key == ord('s') and hands_data:
-            #     # Salva CSV (append) e imagem atual
-            #     try:
-            #         file_exists = os.path.exists(CSV_OUTPUT_PATH)
-            #         df.to_csv(CSV_OUTPUT_PATH, mode='a', header=not file_exists, index=False)
-            #         cv2.imwrite(IMG_OUTPUT_PATH, frame)
-            #         print(f"Saved: {CSV_OUTPUT_PATH}, {IMG_OUTPUT_PATH}")
-            #     except Exception as e:
-            #         print(f"Error saving to {CSV_OUTPUT_PATH} / {IMG_OUTPUT_PATH}: {e}")
         
     finally:
         cap.release()

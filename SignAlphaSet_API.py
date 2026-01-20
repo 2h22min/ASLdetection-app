@@ -4,7 +4,6 @@ alfabeto em ASL através de uma API REST por HTTP.
 Baseada no exemplo da week.12/iris_API.py visto nas aulas.
 """
 # TODO: Tratamento de Erros: Implementar validação de dados e tratamento de exceções
-import numpy as np
 import logging
 from flask import Flask, request, jsonify
 from SignAlphaSet_predictions import clf, preproc_data  # load classifier
@@ -20,10 +19,6 @@ logging.basicConfig(
 labels = clf.classes_.tolist()
 logging.info(f"Classes: {labels}")
 
-# get the features names
-# columns = extractor.
-# logging.info(f"Columns: {columns}")
-
 app = Flask(__name__)
 
 extractor = HandLandmarkExtractor()
@@ -33,11 +28,19 @@ extractor.close()   # free unused resources (MediaPipe HandLandmarker task)
 @app.route("/")
 def usage():
     """Return the usage of the API"""
-    # TODO (Formato de Entrada: JSON com coordenadas dos landmarks)
     return jsonify(
         {
-            "JSON_structure": "",
-            "usage example": "http://<host>:<port>/" + "/".join(map(str, [5.1,	3.5, 1.4,0.2]))
+            "msg": "Expected input from POST request, with JSON data as given "
+                "by HandLandmarkExtractor.process_image_landmarks_bounded(...,"
+                    " JSON_serializable=True) method.",
+            "endpoint_url": "http://localhost:5002/predict",
+            "JSON_structure": """\
+[{\
+    'handedness': str, \
+    'landmarks': [{'name': str, 'x': float, 'y': float, 'z': float}, ...], \
+    'landmarks_normalized': [[float, float, float], ...]\
+}]\
+""",
         }
     )
 
@@ -46,7 +49,7 @@ def predict():
     """Return classification of hand gesture data from JSON
     
     This endpoint takes landmarks coordinates from hands and classifies the
-    ASL gesture with a MLP model.
+    ASL gesture with a SVC model.
     """
     hands_data = request.json
     logging.info(f"Hands data received. Preprocessing")
@@ -59,9 +62,9 @@ def predict():
     # these results can sometimes be inconsistent with those from predict()
     pred = clf.predict(instance)[0]
     logging.info(f"Prediction done")
+
     # convert numpy array result to a list
     probs = probs.tolist()[0]
-
     # get index of the class with the highest probability
     idx = labels.index(pred)
 
@@ -76,12 +79,11 @@ def predict():
 
 @app.errorhandler(404)
 def not_found(e):
-    return jsonify(
-        {
-            "code": e.code,
-            "usage": usage().json
-        }
-    ), 404
+    return usage(), 404
+
+@app.errorhandler(405)
+def forbidden_method(e):
+    return usage(), 405
 
 if __name__ == "__main__":
     app.run(port=5002)
